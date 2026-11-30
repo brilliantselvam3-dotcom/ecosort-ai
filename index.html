@@ -1,0 +1,966 @@
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EcoSort AI — Scan it. Sort it. Right.</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Archivo+Black&family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap');
+
+  :root{
+    --concrete:#E9E6DD;
+    --concrete-dark:#DAD6C9;
+    --ink:#1F2421;
+    --recycle:#2D5F8A;
+    --compost:#5B7A3A;
+    --landfill:#3D3D3D;
+    --hazard:#8A2D2D;
+    --ewaste:#6B4E9A;
+    --donate:#B08928;
+    --signal:#E8B923;
+    --paper:#F5F3ED;
+    --good:#4C9A5A;
+    --bad:#C0392B;
+  }
+
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+
+  body{
+    background:var(--concrete);
+    color:var(--ink);
+    font-family:'Space Grotesk', sans-serif;
+    -webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
+  }
+
+  .mono{font-family:'IBM Plex Mono',monospace; letter-spacing:0.02em;}
+
+  /* ===== NAV ===== */
+  nav{
+    display:flex; justify-content:space-between; align-items:center;
+    padding:24px 48px;
+    position:sticky; top:0; z-index:50;
+    background:rgba(233,230,221,0.9);
+    backdrop-filter:blur(8px);
+    border-bottom:1px solid rgba(31,36,33,0.1);
+  }
+  .logo{
+    font-family:'Archivo Black', sans-serif;
+    font-size:20px;
+    display:flex; align-items:center; gap:10px;
+  }
+  .logo-mark{
+    width:14px;height:14px;background:var(--signal);
+    transform:rotate(45deg);
+    box-shadow: 6px 0 0 var(--recycle), -6px 0 0 var(--compost);
+  }
+  .nav-tag{font-size:12px; color:rgba(31,36,33,0.55); text-transform:uppercase;}
+
+  /* ===== HERO ===== */
+  .hero{
+    padding:64px 48px 40px;
+    max-width:1100px; margin:0 auto;
+  }
+  .eyebrow{
+    font-size:13px; text-transform:uppercase; letter-spacing:0.12em;
+    color:var(--recycle); margin-bottom:18px; display:flex; align-items:center; gap:10px;
+  }
+  .eyebrow::before{content:''; width:24px; height:2px; background:var(--recycle);}
+  h1{
+    font-family:'Archivo Black', sans-serif;
+    font-size:clamp(38px, 6vw, 68px);
+    line-height:0.98;
+    letter-spacing:-0.01em;
+    max-width:900px;
+  }
+  h1 .accent{color:var(--recycle);}
+  .sub{
+    font-size:18px; max-width:560px; margin-top:22px;
+    color:rgba(31,36,33,0.72); line-height:1.5;
+  }
+
+  /* ===== SORTER (signature element) ===== */
+  .sorter{
+    max-width:1100px; margin:48px auto 0; padding:0 48px 80px;
+  }
+  .sorter-frame{
+    background:var(--ink);
+    border-radius:18px;
+    padding:36px;
+    position:relative;
+    overflow:hidden;
+  }
+  .scan-label{
+    color:var(--paper); font-size:13px; text-transform:uppercase; letter-spacing:0.1em;
+    display:flex; justify-content:space-between; margin-bottom:20px; flex-wrap:wrap; gap:8px;
+  }
+  .scan-label span:last-child{color:rgba(245,243,237,0.4);}
+
+  .mode-tabs{
+    display:flex; gap:10px; margin-bottom:16px;
+  }
+  .mode-tab{
+    flex:1; text-align:center; padding:11px; border-radius:8px; cursor:pointer;
+    background:rgba(245,243,237,0.05); color:rgba(245,243,237,0.6);
+    font-size:13px; font-weight:600; border:1px solid rgba(245,243,237,0.1);
+    transition:background .2s, color .2s;
+  }
+  .mode-tab.active{background:rgba(232,185,35,0.14); color:var(--signal); border-color:rgba(232,185,35,0.4);}
+
+  .drop-zone{
+    border:2px dashed rgba(245,243,237,0.25);
+    border-radius:12px;
+    padding:40px 20px;
+    text-align:center;
+    cursor:pointer;
+    transition:border-color .2s, background .2s;
+    color:var(--paper);
+  }
+  .drop-zone:hover, .drop-zone.dragover{
+    border-color:var(--signal);
+    background:rgba(232,185,35,0.06);
+  }
+  .drop-zone .dz-title{font-size:17px; font-weight:600; margin-bottom:6px;}
+  .drop-zone .dz-sub{font-size:13px; color:rgba(245,243,237,0.5);}
+  #fileInput{display:none;}
+
+  /* ===== LIVE CAMERA ===== */
+  .camera-wrap{ display:none; }
+  .camera-wrap.active{ display:block; }
+  .camera-stage{
+    position:relative; border-radius:12px; overflow:hidden;
+    background:#000; aspect-ratio:4/3; max-height:420px; margin:0 auto;
+  }
+  .camera-stage video{ width:100%; height:100%; object-fit:cover; display:block; }
+  .focus-box{
+    position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+    width:56%; height:56%; border:4px solid var(--bad);
+    border-radius:14px; transition:border-color .15s ease;
+    box-shadow:0 0 0 999px rgba(0,0,0,0.28);
+    pointer-events:none;
+  }
+  .focus-box.sharp{ border-color:var(--good); }
+  .focus-readout{
+    position:absolute; bottom:12px; left:50%; transform:translateX(-50%);
+    padding:7px 14px; border-radius:100px; font-family:'IBM Plex Mono',monospace;
+    font-size:12px; font-weight:600; letter-spacing:0.04em;
+    background:rgba(0,0,0,0.55); color:var(--bad);
+  }
+  .focus-readout.sharp{ color:var(--good); }
+  .camera-controls{
+    display:flex; gap:10px; margin-top:16px; justify-content:center; align-items:center;
+  }
+  .cam-btn{
+    padding:12px 22px; border-radius:100px; border:none; cursor:pointer;
+    font-family:'Space Grotesk',sans-serif; font-size:14px; font-weight:600;
+  }
+  .cam-btn.capture{ background:var(--signal); color:var(--ink); }
+  .cam-btn.capture:disabled{ background:#5a5a52; color:#9a9a92; cursor:not-allowed; }
+  .cam-btn.cancel{ background:transparent; color:rgba(245,243,237,0.6); border:1px solid rgba(245,243,237,0.25); }
+  .camera-hint{
+    text-align:center; font-size:13px; color:rgba(245,243,237,0.55); margin-top:10px;
+  }
+  .camera-error{
+    color:#e8a5a5; font-size:13px; text-align:center; margin-top:12px; display:none;
+  }
+  .camera-error.show{ display:block; }
+
+  .preview-row{
+    display:flex; gap:28px; margin-top:24px; align-items:flex-start; flex-wrap:wrap;
+  }
+  .preview-img-wrap{
+    width:160px; height:160px; border-radius:10px; overflow:hidden;
+    background:rgba(245,243,237,0.05); flex-shrink:0;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .preview-img-wrap img{width:100%; height:100%; object-fit:cover;}
+  .preview-meta{
+    font-family:'IBM Plex Mono',monospace; font-size:11px; color:rgba(245,243,237,0.4);
+    margin-top:8px; text-align:center;
+  }
+
+  .scan-status{
+    color:var(--paper); flex:1; min-width:240px;
+  }
+  .scanning-text{
+    font-family:'IBM Plex Mono',monospace; font-size:14px;
+    color:var(--signal);
+    display:flex; align-items:center; gap:10px;
+  }
+  .pulse-dot{
+    width:8px;height:8px;border-radius:50%;background:var(--signal);
+    animation:pulse 1s infinite ease-in-out;
+  }
+  @keyframes pulse{0%,100%{opacity:0.3;transform:scale(0.8);}50%{opacity:1;transform:scale(1.1);}}
+
+  /* Lanes */
+  .lanes{
+    display:grid; grid-template-columns:repeat(6,1fr); gap:12px; margin-top:28px;
+  }
+  @media (max-width:900px){ .lanes{grid-template-columns:repeat(3,1fr);} }
+  @media (max-width:500px){ .lanes{grid-template-columns:repeat(2,1fr);} }
+
+  .lane{
+    background:rgba(245,243,237,0.04);
+    border:1px solid rgba(245,243,237,0.1);
+    border-radius:10px;
+    padding:14px 10px;
+    text-align:center;
+    transition:transform .35s cubic-bezier(.2,.9,.3,1.3), box-shadow .35s, border-color .35s;
+    position:relative;
+  }
+  .lane .lane-chip{
+    width:24px;height:24px;border-radius:6px;margin:0 auto 8px;
+  }
+  .lane[data-cat="recycle"] .lane-chip{background:var(--recycle);}
+  .lane[data-cat="compost"] .lane-chip{background:var(--compost);}
+  .lane[data-cat="landfill"] .lane-chip{background:var(--landfill); border:1px solid rgba(245,243,237,0.3);}
+  .lane[data-cat="hazardous"] .lane-chip{background:var(--hazard);}
+  .lane[data-cat="ewaste"] .lane-chip{background:var(--ewaste);}
+  .lane[data-cat="donate"] .lane-chip{background:var(--donate);}
+
+  .lane .lane-name{color:var(--paper); font-size:12px; text-transform:uppercase; letter-spacing:0.04em; font-weight:600;}
+  .lane .lane-count{color:rgba(245,243,237,0.4); font-size:11px; margin-top:4px; font-family:'IBM Plex Mono',monospace;}
+
+  .lane.active{
+    transform:translateY(-6px) scale(1.04);
+    box-shadow:0 0 0 2px var(--signal), 0 12px 24px rgba(0,0,0,0.35);
+  }
+
+  .result-card{
+    margin-top:24px;
+    background:var(--paper);
+    border-radius:12px;
+    padding:22px 24px;
+    display:none;
+  }
+  .result-card.show{display:block; animation:riseIn .4s ease;}
+  @keyframes riseIn{from{opacity:0; transform:translateY(10px);} to{opacity:1; transform:translateY(0);}}
+  .result-tags{ display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+  .result-cat{
+    display:inline-flex; align-items:center; gap:8px;
+    font-size:12px; text-transform:uppercase; letter-spacing:0.08em; font-weight:700;
+    padding:5px 10px; border-radius:100px;
+    font-family:'IBM Plex Mono',monospace;
+  }
+  .result-cat.recycle{background:rgba(45,95,138,0.12); color:var(--recycle);}
+  .result-cat.compost{background:rgba(91,122,58,0.12); color:var(--compost);}
+  .result-cat.landfill{background:rgba(61,61,61,0.12); color:var(--landfill);}
+  .result-cat.hazardous{background:rgba(138,45,45,0.12); color:var(--hazard);}
+  .result-cat.ewaste{background:rgba(107,78,154,0.14); color:var(--ewaste);}
+  .result-cat.donate{background:rgba(176,137,40,0.16); color:var(--donate);}
+  .result-material{
+    display:inline-flex; align-items:center; gap:6px;
+    font-size:12px; font-weight:600; padding:5px 10px; border-radius:100px;
+    font-family:'IBM Plex Mono',monospace;
+    background:rgba(31,36,33,0.08); color:rgba(31,36,33,0.7);
+  }
+  .result-material::before{ content:'●'; font-size:9px; color:var(--signal); }
+  .result-weight{
+    display:inline-flex; align-items:center; gap:6px;
+    font-size:12px; font-weight:600; padding:5px 10px; border-radius:100px;
+    font-family:'IBM Plex Mono',monospace;
+    background:rgba(45,95,138,0.12); color:var(--recycle);
+  }
+  .result-weight::before{ content:'⚖'; font-size:11px; }
+  .result-badge{
+    display:inline-flex; align-items:center; gap:6px;
+    font-size:12px; font-weight:600; padding:5px 10px; border-radius:100px;
+    font-family:'IBM Plex Mono',monospace;
+    background:rgba(31,36,33,0.08); color:rgba(31,36,33,0.75);
+  }
+  .result-details{
+    margin-top:14px; padding-top:12px;
+    border-top:1px solid rgba(31,36,33,0.12);
+    display:grid; gap:8px; font-size:13px; line-height:1.45; color:rgba(31,36,33,0.78);
+  }
+  .result-detail-row strong{
+    color:var(--ink); font-family:'IBM Plex Mono',monospace; font-size:11px;
+    text-transform:uppercase; letter-spacing:0.05em; margin-right:6px;
+  }
+  .result-item{font-family:'Archivo Black',sans-serif; font-size:22px; margin-bottom:8px;}
+  .result-instr{font-size:15px; line-height:1.55; color:rgba(31,36,33,0.8);}
+  .result-note{
+    margin-top:12px; font-size:13px; padding:10px 12px; border-radius:8px;
+    background:rgba(232,185,35,0.15); color:#6b5410; display:none;
+  }
+  .result-note.show{display:block;}
+  .zip-row{
+    margin-top:14px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;
+  }
+  .zip-row input{
+    font-family:'IBM Plex Mono',monospace; font-size:13px;
+    background:transparent; border:1px solid rgba(31,36,33,0.25);
+    border-radius:6px; padding:7px 10px; width:120px; color:var(--ink);
+  }
+  .zip-row label{font-size:12px; color:rgba(31,36,33,0.55);}
+
+  .error-box{
+    margin-top:16px; padding:12px 14px; border-radius:8px;
+    background:rgba(138,45,45,0.15); color:#e8a5a5; font-size:14px; display:none;
+  }
+  .error-box.show{display:block;}
+
+  /* ===== SCAN LOG (persisted "database") ===== */
+  .log-section{
+    margin-top:32px; background:rgba(245,243,237,0.03);
+    border:1px solid rgba(245,243,237,0.1); border-radius:12px; padding:22px;
+  }
+  .log-head{
+    display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;
+  }
+  .log-head .log-title{ color:var(--paper); font-size:13px; text-transform:uppercase; letter-spacing:0.08em; font-weight:600; }
+  .log-head .log-sub{ color:rgba(245,243,237,0.4); font-size:11px; font-family:'IBM Plex Mono',monospace; }
+  .log-clear{
+    background:none; border:1px solid rgba(245,243,237,0.2); color:rgba(245,243,237,0.55);
+    border-radius:100px; padding:8px 16px; font-size:12px; cursor:pointer; font-family:'IBM Plex Mono',monospace;
+    transition:all .2s;
+  }
+  .log-clear:hover{
+    background:rgba(138,45,45,0.2); border-color:rgba(138,45,45,0.4); color:#e8a5a5;
+  }
+  .log-clear:active{ transform:scale(0.95); }
+  .log-clear-confirm{
+    position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+    background:var(--ink); border:1px solid rgba(245,243,237,0.2); border-radius:12px;
+    padding:24px; z-index:999; box-shadow:0 20px 60px rgba(0,0,0,0.6);
+    color:var(--paper); max-width:320px; text-align:center; display:none;
+  }
+  .log-clear-confirm.show{ display:block; animation:popIn .25s ease; }
+  @keyframes popIn{ from{opacity:0; transform:translate(-50%,-50%) scale(0.85);} to{opacity:1; transform:translate(-50%,-50%) scale(1);} }
+  .log-clear-confirm h4{ margin-bottom:12px; font-size:16px; }
+  .log-clear-confirm p{ font-size:13px; color:rgba(245,243,237,0.7); margin-bottom:18px; line-height:1.4; }
+  .confirm-buttons{ display:flex; gap:10px; }
+  .confirm-buttons button{ flex:1; padding:9px 12px; border:1px solid rgba(245,243,237,0.2); border-radius:6px;
+    cursor:pointer; font-family:'Space Grotesk',sans-serif; font-size:12px; font-weight:600; }
+  .confirm-btn-cancel{ background:transparent; color:rgba(245,243,237,0.6); }
+  .confirm-btn-cancel:hover{ background:rgba(245,243,237,0.05); }
+  .confirm-btn-delete{ background:rgba(138,45,45,0.3); color:#e8a5a5; border-color:rgba(138,45,45,0.4); }
+  .confirm-btn-delete:hover{ background:rgba(138,45,45,0.5); }
+
+  .preview-meta{
+    font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--signal);
+    margin-top:8px; text-align:center; font-weight:600;
+  }
+  .preview-meta .size-label{ display:block; color:rgba(245,243,237,0.5); font-size:11px; font-weight:400; margin-top:3px; }
+  .log-table-wrap{ overflow-x:auto; max-height:260px; overflow-y:auto; }
+  table.log-table{ width:100%; border-collapse:collapse; font-size:12px; }
+  .log-table th{
+    text-align:left; padding:8px 10px; color:rgba(245,243,237,0.4);
+    font-family:'IBM Plex Mono',monospace; font-weight:500; text-transform:uppercase; font-size:10px;
+    border-bottom:1px solid rgba(245,243,237,0.12); position:sticky; top:0; background:#1c211e;
+  }
+  .log-table td{
+    padding:9px 10px; color:rgba(245,243,237,0.8); border-bottom:1px solid rgba(245,243,237,0.06);
+    font-family:'IBM Plex Mono',monospace;
+  }
+  .log-table .empty-row td{ text-align:center; color:rgba(245,243,237,0.35); padding:20px; }
+  .log-dot{ display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
+
+  /* ===== HOW IT WORKS ===== */
+  .how{
+    max-width:1100px; margin:0 auto; padding:20px 48px 90px;
+  }
+  .section-head{
+    display:flex; justify-content:space-between; align-items:flex-end;
+    margin-bottom:36px; flex-wrap:wrap; gap:16px;
+  }
+  .section-head h2{
+    font-family:'Archivo Black',sans-serif; font-size:32px;
+  }
+  .steps{
+    display:grid; grid-template-columns:repeat(3,1fr); gap:24px;
+  }
+  @media (max-width:800px){ .steps{grid-template-columns:1fr;} }
+  .step{
+    background:var(--paper); border-radius:12px; padding:26px;
+    border-top:3px solid var(--recycle);
+  }
+  .step:nth-child(2){border-top-color:var(--compost);}
+  .step:nth-child(3){border-top-color:var(--signal);}
+  .step-tag{font-family:'IBM Plex Mono',monospace; font-size:12px; color:rgba(31,36,33,0.45); margin-bottom:12px;}
+  .step h3{font-size:19px; margin-bottom:8px;}
+  .step p{font-size:14px; color:rgba(31,36,33,0.65); line-height:1.5;}
+
+  /* ===== IMPACT ===== */
+  .impact{
+    background:var(--ink); color:var(--paper); padding:70px 48px;
+  }
+  .impact-inner{max-width:1100px; margin:0 auto;}
+  .impact h2{font-family:'Archivo Black',sans-serif; font-size:30px; margin-bottom:36px;}
+  .impact-grid{display:grid; grid-template-columns:repeat(4,1fr); gap:20px;}
+  @media (max-width:800px){ .impact-grid{grid-template-columns:repeat(2,1fr);} }
+  .impact-stat{border-left:2px solid rgba(245,243,237,0.15); padding-left:16px;}
+  .impact-num{font-family:'Archivo Black',sans-serif; font-size:38px; color:var(--signal);}
+  .impact-lbl{font-size:12px; text-transform:uppercase; letter-spacing:0.06em; color:rgba(245,243,237,0.55); margin-top:4px;}
+
+  footer{
+    padding:32px 48px; text-align:center; font-size:12px;
+    color:rgba(31,36,33,0.45); font-family:'IBM Plex Mono',monospace;
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="logo"><span class="logo-mark"></span>ECOSORT AI</div>
+  <div class="nav-tag mono">Hackathon Build — v0.2</div>
+</nav>
+
+<section class="hero">
+  <div class="eyebrow">Point. Scan. Sort correctly.</div>
+  <h1>Nobody knows which<br>bin the <span class="accent">pizza box</span><br>actually goes in.</h1>
+  <p class="sub">EcoSort AI looks at a photo of anything you're about to throw away and tells you exactly where it belongs and what material it's made of — plus the one prep step most people skip.</p>
+</section>
+
+<section class="sorter" id="sorter">
+  <div class="sorter-frame">
+    <div class="scan-label">
+      <span>◆ LIVE SORTING STATION</span>
+      <span id="sessionCount" class="mono">0 items scanned all-time</span>
+    </div>
+
+    <div class="mode-tabs">
+      <div class="mode-tab active" id="tabUpload">Upload photo</div>
+      <div class="mode-tab" id="tabCamera">Use live camera</div>
+    </div>
+
+    <div class="drop-zone" id="dropZone">
+      <div class="dz-title">Drop a photo here, or tap to upload</div>
+      <div class="dz-sub">JPG or PNG — a food wrapper, a takeout container, whatever's in your hand</div>
+      <input type="file" id="fileInput" accept="image/*" capture="environment">
+    </div>
+
+    <div class="camera-wrap" id="cameraWrap">
+      <div class="camera-stage" id="cameraStage">
+        <video id="cameraVideo" autoplay playsinline muted></video>
+        <div class="focus-box" id="focusBox"></div>
+        <div class="focus-readout" id="focusReadout">BLURRY — HOLD STEADY</div>
+      </div>
+      <div class="camera-controls">
+        <button class="cam-btn cancel" id="camCancel">Cancel</button>
+        <button class="cam-btn capture" id="camCapture" disabled>Capture</button>
+      </div>
+      <div class="camera-hint">Green frame = in focus, safe to capture. Red frame = too blurry, hold steady or move closer to the light.</div>
+    </div>
+    <div class="camera-error" id="cameraError">Couldn't access the camera. This usually needs the site to be served over HTTPS or localhost — try the upload option instead.</div>
+
+    <div class="log-clear-confirm" id="logClearConfirm">
+      <h4>Clear scan history?</h4>
+      <p>This will delete all saved scans from this browser. This can't be undone.</p>
+      <div class="confirm-buttons">
+        <button class="confirm-btn-cancel" id="confirmCancel">Cancel</button>
+        <button class="confirm-btn-delete" id="confirmDelete">Clear all</button>
+      </div>
+    </div>
+
+    <div class="preview-row" id="previewRow" style="display:none;">
+      <div>
+        <div class="preview-img-wrap"><img id="previewImg" alt="Uploaded item"></div>
+        <div class="preview-meta" id="previewMeta"><span id="previewSize"></span><span class="size-label">Approximate file size</span></div>
+      </div>
+      <div class="scan-status">
+        <div class="scanning-text" id="scanningText"><span class="pulse-dot"></span> Analyzing material and shape…</div>
+        <div class="error-box" id="errorBox"></div>
+        <div class="result-card" id="resultCard">
+          <div class="result-tags">
+            <span class="result-cat" id="resultCat"></span>
+            <span class="result-material" id="resultMaterial"></span>
+            <span class="result-badge" id="resultRecyclable"></span>
+            <span class="result-weight" id="resultWeight"></span>
+            <span class="result-badge" id="resultConfidence"></span>
+          </div>
+          <div class="result-item" id="resultItemName"></div>
+          <div class="result-instr" id="resultInstr"></div>
+          <div class="result-details" id="resultDetails">
+            <div class="result-detail-row" id="rowRecyclingMethod"><strong>Recycling Method:</strong><span id="resultRecyclingMethod"></span></div>
+            <div class="result-detail-row" id="rowEnvImpact"><strong>Environmental Impact:</strong><span id="resultEnvImpact"></span></div>
+            <div class="result-detail-row" id="rowExplanation"><strong>Analysis:</strong><span id="resultExplanation"></span></div>
+          </div>
+          <div class="result-note" id="resultNote"></div>
+          <div class="zip-row">
+            <label for="zipInput">Sharpen for your area:</label>
+            <input type="text" id="zipInput" placeholder="ZIP code" maxlength="5">
+            <label style="cursor:pointer; color:var(--recycle); text-decoration:underline;" id="zipGo">apply →</label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="lanes">
+      <div class="lane" data-cat="recycle"><div class="lane-chip"></div><div class="lane-name">Recycle</div><div class="lane-count mono">0</div></div>
+      <div class="lane" data-cat="compost"><div class="lane-chip"></div><div class="lane-name">Compost</div><div class="lane-count mono">0</div></div>
+      <div class="lane" data-cat="donate"><div class="lane-chip"></div><div class="lane-name">Donate</div><div class="lane-count mono">0</div></div>
+      <div class="lane" data-cat="ewaste"><div class="lane-chip"></div><div class="lane-name">E-Waste</div><div class="lane-count mono">0</div></div>
+      <div class="lane" data-cat="hazardous"><div class="lane-chip"></div><div class="lane-name">Hazardous</div><div class="lane-count mono">0</div></div>
+      <div class="lane" data-cat="landfill"><div class="lane-chip"></div><div class="lane-name">Landfill</div><div class="lane-count mono">0</div></div>
+    </div>
+
+    <div class="log-section">
+      <div class="log-head">
+        <div>
+          <div class="log-title">Scan log</div>
+          <div class="log-sub" id="logSub">Saved in this browser — date, time, file size, category &amp; material</div>
+        </div>
+        <button class="log-clear" id="logClear">Clear log</button>
+      </div>
+      <div class="log-table-wrap">
+        <table class="log-table">
+          <thead>
+            <tr><th>Date</th><th>Time</th><th>Item</th><th>Category</th><th>Material</th><th>Weight</th></tr>
+          </thead>
+          <tbody id="logBody">
+            <tr class="empty-row"><td colspan="6">No scans yet — upload or capture a photo above.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="how">
+  <div class="section-head">
+    <h2>How the scan works</h2>
+  </div>
+  <div class="steps">
+    <div class="step">
+      <div class="step-tag">STEP 01 — CAPTURE</div>\
+      <h3>Photograph the item</h3>
+      <p>Upload a photo, or use the live camera — a focus guide turns green the moment the shot is sharp enough to classify.</p>
+    </div>
+    <div class="step">
+      <div class="step-tag">STEP 02 — CLASSIFY</div>
+      <h3>AI reads the material</h3>
+      <p>EcoSort Vision AI identifies what the item is, what material it's made of (plastic, metal, glass, paper...), and flags common contamination issues.</p>
+    </div>
+    <div class="step">
+      <div class="step-tag">STEP 03 — DIRECT</div>
+      <h3>Get a straight answer</h3>
+      <p>One category, one prep instruction, logged with the date, time and file size so you can track what's been sorted.</p>
+    </div>
+  </div>
+</section>
+
+<section class="impact">
+  <div class="impact-inner">
+    <h2>Why the confusion matters</h2>
+    <div class="impact-grid">
+      <div class="impact-stat"><div class="impact-num">25%</div><div class="impact-lbl">Average contamination rate in US recycling bins</div></div>
+      <div class="impact-stat"><div class="impact-num">9%</div><div class="impact-lbl">Of all plastic ever made has been recycled</div></div>
+      <div class="impact-stat"><div class="impact-num">1</div><div class="impact-lbl">Wrong item can contaminate a whole batch</div></div>
+      <div class="impact-stat"><div class="impact-num" id="statSession">0</div><div class="impact-lbl">Items correctly sorted all-time</div></div>
+    </div>
+  </div>
+</section>
+
+<footer>ECOSORT AI — POWERED BY QWEN VISION AI</footer>
+
+<script>
+/* ===== Element refs ===== */
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+const previewRow = document.getElementById('previewRow');
+const previewImg = document.getElementById('previewImg');
+const previewMeta = document.getElementById('previewMeta');
+const scanningText = document.getElementById('scanningText');
+const errorBox = document.getElementById('errorBox');
+const resultCard = document.getElementById('resultCard');
+const resultCat = document.getElementById('resultCat');
+const resultMaterial = document.getElementById('resultMaterial');
+const resultRecyclable = document.getElementById('resultRecyclable');
+const resultWeight = document.getElementById('resultWeight');
+const resultConfidence = document.getElementById('resultConfidence');
+const resultItemName = document.getElementById('resultItemName');
+const resultInstr = document.getElementById('resultInstr');
+const resultRecyclingMethod = document.getElementById('resultRecyclingMethod');
+const resultEnvImpact = document.getElementById('resultEnvImpact');
+const resultExplanation = document.getElementById('resultExplanation');
+const resultNote = document.getElementById('resultNote');
+const sessionCountEl = document.getElementById('sessionCount');
+const statSession = document.getElementById('statSession');
+const zipInput = document.getElementById('zipInput');
+const zipGo = document.getElementById('zipGo');
+const tabUpload = document.getElementById('tabUpload');
+const tabCamera = document.getElementById('tabCamera');
+const cameraWrap = document.getElementById('cameraWrap');
+const cameraVideo = document.getElementById('cameraVideo');
+const focusBox = document.getElementById('focusBox');
+const focusReadout = document.getElementById('focusReadout');
+const camCapture = document.getElementById('camCapture');
+const camCancel = document.getElementById('camCancel');
+const cameraError = document.getElementById('cameraError');
+const logBody = document.getElementById('logBody');
+const logClear = document.getElementById('logClear');
+const logClearConfirm = document.getElementById('logClearConfirm');
+const confirmCancel = document.getElementById('confirmCancel');
+const confirmDelete = document.getElementById('confirmDelete');
+const previewSize = document.getElementById('previewSize');
+
+const CATS = ['recycle','compost','landfill','hazardous','ewaste','donate'];
+const CAT_COLORS = {
+  recycle:'#2D5F8A', compost:'#5B7A3A', landfill:'#3D3D3D',
+  hazardous:'#8A2D2D', ewaste:'#6B4E9A', donate:'#B08928'
+};
+const MATERIALS = ['plastic','metal','glass','paper','organic','textile','e-waste','mixed','other'];
+
+const STORAGE_KEY = 'ecosort_scan_log';
+
+let laneCounts = {recycle:0, compost:0, landfill:0, hazardous:0, ewaste:0, donate:0};
+let lastBase64 = null;
+let lastMediaType = null;
+let lastSizeBytes = 0;
+let cameraStream = null;
+let focusLoopHandle = null;
+
+/* ===== Persisted "database" (localStorage) ===== */
+function loadLog(){
+  try{
+    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+  } catch(e){ return []; }
+}
+function saveLog(log){
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(log)); } catch(e){}
+}
+function formatBytes(bytes){
+  if (bytes < 1024) return bytes + ' B';
+  const kb = bytes/1024;
+  if (kb < 1024) return kb.toFixed(kb < 10 ? 1 : 0) + ' KB';
+  return (kb/1024).toFixed(2) + ' MB';
+}
+function renderLog(){
+  const log = loadLog();
+  laneCounts = {recycle:0, compost:0, landfill:0, hazardous:0, ewaste:0, donate:0};
+  log.forEach(e => { if (laneCounts[e.category] !== undefined) laneCounts[e.category]++; });
+  CATS.forEach(c => {
+    const laneEl = document.querySelector(`.lane[data-cat="${c}"] .lane-count`);
+    if (laneEl) laneEl.textContent = laneCounts[c];
+  });
+  sessionCountEl.textContent = `${log.length} item${log.length === 1 ? '' : 's'} scanned all-time`;
+  statSession.textContent = log.length;
+
+  if (!log.length){
+    logBody.innerHTML = '<tr class="empty-row"><td colspan="6">No scans yet — upload or capture a photo above.</td></tr>';
+    return;
+  }
+  const rows = log.slice().reverse().slice(0, 50).map(e => `
+    <tr>
+      <td>${e.date}</td>
+      <td>${e.time}</td>
+      <td>${escapeHtml(e.item)}</td>
+      <td><span class="log-dot" style="background:${CAT_COLORS[e.category] || '#888'}"></span>${e.category}</td>
+      <td>${e.material || '—'}</td>
+      <td>${e.weight || '—'}</td>
+    </tr>
+  `).join('');
+  logBody.innerHTML = rows;
+}
+function escapeHtml(s){
+  const d = document.createElement('div');
+  d.textContent = s || '';
+  return d.innerHTML;
+}
+function addLogEntry(entry){
+  const log = loadLog();
+  log.push(entry);
+  saveLog(log);
+  renderLog();
+}
+logClear.addEventListener('click', () => {
+  logClearConfirm.classList.add('show');
+});
+confirmCancel.addEventListener('click', () => {
+  logClearConfirm.classList.remove('show');
+});
+confirmDelete.addEventListener('click', () => {
+  localStorage.removeItem(STORAGE_KEY);
+  logClearConfirm.classList.remove('show');
+  renderLog();
+});
+logClearConfirm.addEventListener('click', (e) => {
+  if (e.target === logClearConfirm) logClearConfirm.classList.remove('show');
+});
+renderLog();
+
+/* ===== Mode tabs ===== */
+tabUpload.addEventListener('click', () => {
+  tabUpload.classList.add('active'); tabCamera.classList.remove('active');
+  dropZone.style.display = 'block'; stopCamera();
+});
+tabCamera.addEventListener('click', () => {
+  tabCamera.classList.add('active'); tabUpload.classList.remove('active');
+  dropZone.style.display = 'none'; startCamera();
+});
+
+/* ===== Upload flow ===== */
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dropZone.classList.remove('dragover');
+  if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', (e) => {
+  if (e.target.files.length) handleFile(e.target.files[0]);
+  fileInput.value = '';
+});
+
+function handleFile(file){
+  if (!file.type.startsWith('image/')) {
+    errorBox.textContent = `Error: File is not an image. Got: ${file.type}`;
+    errorBox.classList.add('show');
+    return;
+  }
+  const reader = new FileReader();
+  reader.onerror = () => {
+    errorBox.textContent = `Error reading file: ${reader.error}`;
+    errorBox.classList.add('show');
+  };
+  reader.onload = () => {
+    processImage(reader.result, file.type, file.size);
+  };
+  reader.readAsDataURL(file);
+}
+
+/* ===== Live camera + focus detection ===== */
+async function startCamera(){
+  cameraWrap.classList.add('active');
+  cameraError.classList.remove('show');
+  camCapture.disabled = true;
+  try{
+    cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio:false });
+    cameraVideo.srcObject = cameraStream;
+    await cameraVideo.play();
+    startFocusLoop();
+  } catch(err){
+    cameraError.classList.add('show');
+    cameraWrap.classList.remove('active');
+    tabUpload.click();
+  }
+}
+function stopCamera(){
+  cameraWrap.classList.remove('active');
+  if (focusLoopHandle){ clearInterval(focusLoopHandle); focusLoopHandle = null; }
+  if (cameraStream){ cameraStream.getTracks().forEach(t => t.stop()); cameraStream = null; }
+}
+camCancel.addEventListener('click', () => { stopCamera(); tabUpload.click(); });
+
+const focusCanvas = document.createElement('canvas');
+focusCanvas.width = 120; focusCanvas.height = 90;
+const focusCtx = focusCanvas.getContext('2d', { willReadFrequently:true });
+const SHARPNESS_THRESHOLD = 90;
+let smoothedScore = 0;
+
+function computeSharpness(){
+  if (!cameraVideo.videoWidth) return 0;
+  focusCtx.drawImage(cameraVideo, 0, 0, focusCanvas.width, focusCanvas.height);
+  const data = focusCtx.getImageData(0, 0, focusCanvas.width, focusCanvas.height).data;
+  const w = focusCanvas.width, h = focusCanvas.height;
+  const gray = new Float32Array(w*h);
+  for (let i=0, p=0; i<data.length; i+=4, p++){
+    gray[p] = 0.299*data[i] + 0.587*data[i+1] + 0.114*data[i+2];
+  }
+  let variance = 0, count = 0;
+  for (let y=1; y<h-1; y++){
+    for (let x=1; x<w-1; x++){
+      const idx = y*w+x;
+      const lap = gray[idx-1] + gray[idx+1] + gray[idx-w] + gray[idx+w] - 4*gray[idx];
+      variance += lap*lap;
+      count++;
+    }
+  }
+  return variance / count;
+}
+
+function startFocusLoop(){
+  if (focusLoopHandle) clearInterval(focusLoopHandle);
+  focusLoopHandle = setInterval(() => {
+    const score = computeSharpness();
+    smoothedScore = smoothedScore * 0.6 + score * 0.4;
+    const isSharp = smoothedScore > SHARPNESS_THRESHOLD;
+    focusBox.classList.toggle('sharp', isSharp);
+    focusReadout.classList.toggle('sharp', isSharp);
+    focusReadout.textContent = isSharp ? 'IN FOCUS — TAP CAPTURE' : 'BLURRY — HOLD STEADY';
+    camCapture.disabled = !isSharp;
+  }, 180);
+}
+
+camCapture.addEventListener('click', () => {
+  const w = cameraVideo.videoWidth, h = cameraVideo.videoHeight;
+  if (!w || !h) return;
+  const shotCanvas = document.createElement('canvas');
+  shotCanvas.width = w; shotCanvas.height = h;
+  shotCanvas.getContext('2d').drawImage(cameraVideo, 0, 0, w, h);
+  const dataUrl = shotCanvas.toDataURL('image/jpeg', 0.88);
+  const approxBytes = Math.round((dataUrl.length - 'data:image/jpeg;base64,'.length) * 0.75);
+  stopCamera();
+  tabUpload.classList.add('active'); tabCamera.classList.remove('active');
+  processImage(dataUrl, 'image/jpeg', approxBytes);
+});
+
+/* ===== Shared pipeline ===== */
+function processImage(dataUrl, mediaType, sizeBytes){
+  lastBase64 = dataUrl.split(',')[1];
+  lastMediaType = mediaType;
+  lastSizeBytes = sizeBytes;
+  previewImg.src = dataUrl;
+  previewSize.textContent = `~${formatBytes(sizeBytes)}`;
+  previewRow.style.display = 'flex';
+  resultCard.classList.remove('show');
+  errorBox.classList.remove('show');
+  scanningText.style.display = 'flex';
+  scanningText.textContent = '';
+  scanningText.innerHTML = '<span class="pulse-dot"></span> Uploading image to EcoSort Vision AI...';
+  runClassification();
+}
+
+async function runClassification(zip){
+  const statusEl = document.getElementById('scanningText');
+  statusEl.innerHTML = '<span class="pulse-dot"></span> Analyzing material and shape…';
+  errorBox.classList.remove('show');
+  resultCard.classList.remove('show');
+  clearActiveLanes();
+
+  const classifyUrl = (window.location.port === '5500' || window.location.protocol === 'file:')
+    ? 'http://localhost:8080/classify'
+    : '/classify';
+
+  try{
+    const response = await fetch(classifyUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        image: lastBase64,
+        media_type: lastMediaType,
+        zip: zip || ""
+      })
+    });
+
+    if (!response.ok){
+      const raw = await response.text();
+      let msg = response.statusText || 'Unknown error';
+      if (raw){
+        try {
+          const err = JSON.parse(raw);
+          msg = err.error?.message || msg;
+        } catch {
+          msg = raw.slice(0, 200);
+        }
+      } else if (response.status === 404 || response.status === 405){
+        msg = 'Backend /classify endpoint not found. Start the local server with "python3 server.py" and open http://localhost:8080 (instead of Live Server on port 5500).';
+      }
+      throw new Error(`API error: ${response.status} - ${msg}`);
+    }
+
+    const parsed = await response.json();
+    if (parsed.error) throw new Error(parsed.error.message || 'Unknown error');
+
+    showResult(parsed);
+  } catch(err){
+    const statusEl = document.getElementById('scanningText');
+    statusEl.style.display = 'none';
+    console.error('Classification error:', err);
+    errorBox.textContent = `Error: ${err.message}`;
+    errorBox.classList.add('show');
+  }
+}
+
+const BIN_LABELS = {
+  recycle: 'Bin: Recycle',
+  compost: 'Bin: Compost',
+  donate: 'Bin: Donate',
+  ewaste: 'Bin: E-Waste',
+  hazardous: 'Bin: Hazardous',
+  landfill: 'Bin: Landfill'
+};
+
+function mapWasteToLane(parsed){
+  const explicitBin = (parsed.bin || parsed.category || '').toLowerCase().trim();
+  if (CATS.includes(explicitBin)) return explicitBin;
+
+  const status = (parsed.recyclable_status || '').toLowerCase();
+  const wasteCat = (parsed.waste_category || '').toLowerCase();
+  const material = (parsed.detected_material || '').toLowerCase();
+  const name = (parsed.product_name || '').toLowerCase();
+
+  if (material.includes('e-waste') || name.includes('battery') || name.includes('cable') || name.includes('phone') || name.includes('charger')) return 'ewaste';
+  if (name.includes('paint') || name.includes('chemical') || name.includes('aerosol')) return 'hazardous';
+  if (material === 'textile' || name.includes('cloth') || name.includes('shirt') || name.includes('towel') || name.includes('shoe')) return 'donate';
+  if (wasteCat.includes('wet') || material === 'organic') return 'compost';
+  if (wasteCat === 'recyclable' || status === 'recyclable' || status.includes('conditional')) return 'recycle';
+  return 'landfill';
+}
+
+function showResult(parsed){
+  const statusEl = document.getElementById('scanningText');
+  statusEl.style.display = 'none';
+
+  const productName = parsed.product_name || parsed.item_name || 'Unidentified item';
+  const material = parsed.detected_material || parsed.material || 'unknown';
+  const recyclableStatus = parsed.recyclable_status || 'Unknown';
+  const recyclingMethod = parsed.recycling_method || 'Not specified';
+  const disposalRec = parsed.disposal_recommendation || parsed.instructions || '';
+  const envImpact = parsed.environmental_impact || 'Not specified';
+  const weight = parsed.estimated_weight || parsed.weight || 'Unable to estimate';
+  const confidence = parsed.confidence ? `Confidence: ${parsed.confidence}` : 'Confidence: unknown';
+  const explanation = parsed.explanation || '';
+
+  const isUnclear = recyclableStatus.toLowerCase() === 'unclear' || productName.toLowerCase().includes('unclear');
+  const laneCat = mapWasteToLane(parsed);
+
+  resultCat.className = 'result-cat ' + laneCat;
+  resultCat.textContent = isUnclear ? 'Unclear' : (BIN_LABELS[laneCat] || laneCat);
+  resultMaterial.textContent = material;
+  resultRecyclable.textContent = recyclableStatus;
+  resultWeight.textContent = weight;
+  resultConfidence.textContent = confidence;
+  resultItemName.textContent = productName;
+  resultInstr.textContent = disposalRec;
+  resultRecyclingMethod.textContent = recyclingMethod;
+  resultEnvImpact.textContent = envImpact;
+  resultExplanation.textContent = explanation;
+
+  if (isUnclear){
+    resultNote.textContent = '⚠ Image appears unclear — please upload or capture a clearer, well-lit photo of the item.';
+    resultNote.classList.add('show');
+  } else if (parsed.contamination_note){
+    resultNote.textContent = '⚠ ' + parsed.contamination_note;
+    resultNote.classList.add('show');
+  } else {
+    resultNote.classList.remove('show');
+  }
+
+  resultCard.classList.add('show');
+
+  if (!isUnclear){
+    const laneEl = document.querySelector(`.lane[data-cat="${laneCat}"]`);
+    if (laneEl){
+      laneEl.classList.add('active');
+      setTimeout(() => laneEl.classList.remove('active'), 900);
+    }
+
+    const now = new Date();
+    addLogEntry({
+      date: now.toLocaleDateString(),
+      time: now.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}),
+      item: productName,
+      category: laneCat,
+      material: material,
+      weight: weight
+    });
+  }
+}
+
+function clearActiveLanes(){
+  document.querySelectorAll('.lane').forEach(l => l.classList.remove('active'));
+}
+
+zipGo.addEventListener('click', () => {
+  if (!lastBase64) return;
+  const zip = zipInput.value.trim();
+  runClassification(zip || undefined);
+});
+</script>
+
+</body>
+</html>
