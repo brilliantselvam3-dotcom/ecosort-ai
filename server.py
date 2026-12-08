@@ -75,6 +75,101 @@ def _extract_json(text):
     return json.loads(cleaned)
 
 
+def build_system_prompt(zip_code=""):
+    zip_code = (zip_code or "").strip()
+    zip_context = (
+        f"The user's ZIP code is {zip_code}. Tailor disposal guidance to typical programs in that area "
+        "if known, or state plainly that general US guidance is provided."
+        if zip_code
+        else "No location was given, so give general, widely-applicable US guidance."
+    )
+    return SYSTEM_PROMPT.replace(
+        "Give general, widely-applicable US guidance.", zip_context
+    )
+
+
+def classify_with_huggingface(image_b64, media_type, system_with_zip):
+    hf_token = os.environ.get("HF_TOKEN", "").strip()
+    if not hf_token:
+        return 500, {"error": {"message": "HF_TOKEN is not set. Add HF_TOKEN to .env or Vercel Environment Variables."}}
+
+    hf_model = os.environ.get("HF_MODEL", DEFAULT_HF_MODEL).strip() or DEFAULT_HF_MODEL
+    hf_payload = {
+        "model": hf_model,
+        "messages": [
+            {"role": "system", "content": system_with_zip},
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:{media_type};base64,{image_b64}"},
+                    },
+                    {
+                        "type": "text",
+                        "text": "Analyze this product image for waste sorting and return ONLY the JSON object.",
+                    },
+                ],
+            },
+        ],
+        "max_tokens": 900,
+        "temperature": 0.2,
+    }
+
+    req = urllib.request.Request(
+        HF_API_URL,
+        data=json.dumps(hf_payload).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {hf_token}",
+        },
+        method="POST",
+    )
+
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+
+    try:
+        with urllib.request.urlopen(req, context=ctx, timeout=60) as resp:
+            hf_data = json.loads(resp.read().decode("utf-8"))
+
+        choices = hf_data.get("choices") or []
+        if not choices:
+            return 502, {"error": {"message": "Hugging Face returned an empty response."}}
+
+        content = choices[0].get("message", {}).get("content", "").strip()
+        print(f"  [DEBUG] HF raw response ({hf_model}): {content[:300]}")
+        parsed = _extract_json(content)
+        return 200, parsed
+
+    except urllib.error.HTTPError as e:
+        raw_err = e.read().decode("utf-8", errors="replace")
+        detail = raw_err
+        try:
+            err_json = json.loads(raw_err)
+            detail = err_json.get("error", {}).get("message") or err_json.get("message") or raw_err
+        except Exception:
+            pass
+
+        if e.code in (401, 403):
+            return e.code, {"error": {"message": "Invalid or unauthorized Hugging Face token (HF_TOKEN)."}}
+        if e.code == 402:
+            return 402, {"error": {"message": "Hugging Face Inference Providers credits exhausted. Purchase pre-paid credits or subscribe to Hugging Face PRO."}}
+        if e.code in (404, 422):
+            return e.code, {"error": {"message": f"Model '{hf_model}' is unavailable: {detail}"}}
+        if e.code == 429:
+            return 429, {"error": {"message": "Hugging Face rate limit exceeded. Please wait a moment and try again."}}
+        return e.code, {"error": {"message": f"Hugging Face API error ({e.code}): {detail}"}}
+
+    except urllib.error.URLError as e:
+        return 502, {"error": {"message": f"Could not reach Hugging Face API: {e.reason}"}}
+    except json.JSONDecodeError:
+        return 502, {"error": {"message": "Model returned invalid JSON. Please try scanning the image again."}}
+    except Exception as e:
+        return 500, {"error": {"message": f"Unexpected server error: {str(e)}"}}
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
         if self.path == "/classify":
@@ -98,15 +193,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self._json_error(400, "No image data provided.")
             return
 
-        zip_context = (
-            f"The user's ZIP code is {zip_code}. Tailor disposal guidance to typical programs in that area "
-            "if known, or state plainly that general US guidance is provided."
-            if zip_code
-            else "No location was given, so give general, widely-applicable US guidance."
-        )
-        system_with_zip = SYSTEM_PROMPT.replace(
-            "Give general, widely-applicable US guidance.", zip_context
-        )
+        system_with_zip = build_system_prompt(zip_code)
 
         provider = os.environ.get("AI_PROVIDER", DEFAULT_PROVIDER).strip().lower() or DEFAULT_PROVIDER
         if provider == "huggingface":
@@ -167,88 +254,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self._json_error(500, f"Unexpected server error: {str(e)}")
 
     def _classify_huggingface(self, image_b64, media_type, system_with_zip):
-        hf_token = os.environ.get("HF_TOKEN", "").strip()
-        if not hf_token:
-            self._json_error(500, "HF_TOKEN is not set. Add HF_TOKEN to .env or switch AI_PROVIDER=ollama.")
-            return
-
-        hf_model = os.environ.get("HF_MODEL", DEFAULT_HF_MODEL).strip() or DEFAULT_HF_MODEL
-        hf_payload = {
-            "model": hf_model,
-            "messages": [
-                {"role": "system", "content": system_with_zip},
-                {
-                    "role": "user",
-                    "content": [
-                        {
-                            "type": "image_url",
-                            "image_url": {"url": f"data:{media_type};base64,{image_b64}"},
-                        },
-                        {
-                            "type": "text",
-                            "text": "Analyze this product image for waste sorting and return ONLY the JSON object.",
-                        },
-                    ],
-                },
-            ],
-            "max_tokens": 900,
-            "temperature": 0.2,
-        }
-
-        req = urllib.request.Request(
-            HF_API_URL,
-            data=json.dumps(hf_payload).encode("utf-8"),
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {hf_token}",
-            },
-            method="POST",
-        )
-
-        ctx = ssl.create_default_context()
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
-
-        try:
-            with urllib.request.urlopen(req, context=ctx, timeout=60) as resp:
-                hf_data = json.loads(resp.read().decode("utf-8"))
-
-            choices = hf_data.get("choices") or []
-            if not choices:
-                self._json_error(502, "Hugging Face returned an empty response.")
-                return
-
-            content = choices[0].get("message", {}).get("content", "").strip()
-            print(f"  [DEBUG] HF raw response ({hf_model}): {content[:300]}")
-            parsed = _extract_json(content)
-            self._send_json(200, parsed)
-
-        except urllib.error.HTTPError as e:
-            raw_err = e.read().decode("utf-8", errors="replace")
-            detail = raw_err
-            try:
-                err_json = json.loads(raw_err)
-                detail = err_json.get("error", {}).get("message") or err_json.get("message") or raw_err
-            except Exception:
-                pass
-
-            if e.code in (401, 403):
-                self._json_error(e.code, "Invalid or unauthorized Hugging Face token (HF_TOKEN).")
-            elif e.code == 402:
-                self._json_error(402, "Hugging Face Inference Providers credits exhausted. Purchase pre-paid credits or subscribe to Hugging Face PRO.")
-            elif e.code in (404, 422):
-                self._json_error(e.code, f"Model '{hf_model}' is unavailable: {detail}")
-            elif e.code == 429:
-                self._json_error(429, "Hugging Face rate limit exceeded. Please wait a moment and try again.")
-            else:
-                self._json_error(e.code, f"Hugging Face API error ({e.code}): {detail}")
-
-        except urllib.error.URLError as e:
-            self._json_error(502, f"Could not reach Hugging Face API: {e.reason}")
-        except json.JSONDecodeError:
-            self._json_error(502, "Model returned invalid JSON. Please try scanning the image again.")
-        except Exception as e:
-            self._json_error(500, f"Unexpected server error: {str(e)}")
+        status, payload = classify_with_huggingface(image_b64, media_type, system_with_zip)
+        self._send_json(status, payload)
 
     def do_OPTIONS(self):
         self.send_response(200)

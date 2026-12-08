@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/classify",
+      "destination": "/api/classify"
+    }
+  ]
+}
