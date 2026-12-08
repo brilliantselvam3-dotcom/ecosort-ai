@@ -35,7 +35,7 @@ DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434/api/chat"
 DEFAULT_OLLAMA_MODEL = "qwen2.5vl:3b"
 DEFAULT_HF_MODEL = "Qwen/Qwen3-VL-8B-Instruct"
 HF_API_URL = "https://router.huggingface.co/v1/chat/completions"
-DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 
 SYSTEM_PROMPT = """You are EcoSort AI, a waste-sorting and sustainability vision assistant.
