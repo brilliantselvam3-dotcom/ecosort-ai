@@ -7,7 +7,7 @@ ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT_DIR not in sys.path:
     sys.path.insert(0, ROOT_DIR)
 
-from server import build_system_prompt, classify_with_huggingface
+from server import build_system_prompt, classify_with_gemini, classify_with_huggingface
 
 
 class handler(BaseHTTPRequestHandler):
@@ -35,7 +35,11 @@ class handler(BaseHTTPRequestHandler):
             return
 
         system_with_zip = build_system_prompt(zip_code)
-        status, payload = classify_with_huggingface(image_b64, media_type, system_with_zip)
+        provider = os.environ.get("AI_PROVIDER", "").strip().lower()
+        if provider == "gemini" or (not provider and os.environ.get("GEMINI_API_KEY", "").strip()):
+            status, payload = classify_with_gemini(image_b64, media_type, system_with_zip)
+        else:
+            status, payload = classify_with_huggingface(image_b64, media_type, system_with_zip)
         self._send_json(status, payload)
 
     def _send_json(self, code, data):

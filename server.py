@@ -35,6 +35,8 @@ DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434/api/chat"
 DEFAULT_OLLAMA_MODEL = "qwen2.5vl:3b"
 DEFAULT_HF_MODEL = "Qwen/Qwen3-VL-8B-Instruct"
 HF_API_URL = "https://router.huggingface.co/v1/chat/completions"
+DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 
 SYSTEM_PROMPT = """You are EcoSort AI, a waste-sorting and sustainability vision assistant.
 Analyze the uploaded product image and return ONLY a raw JSON object (no markdown fences, no extra text) with these exact keys:
@@ -170,6 +172,77 @@ def classify_with_huggingface(image_b64, media_type, system_with_zip):
         return 500, {"error": {"message": f"Unexpected server error: {str(e)}"}}
 
 
+def classify_with_gemini(image_b64, media_type, system_with_zip):
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return 500, {"error": {"message": "GEMINI_API_KEY is not set. Add GEMINI_API_KEY to .env or Vercel Environment Variables."}}
+
+    model = os.environ.get("GEMINI_MODEL", DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
+    url = f"{GEMINI_API_BASE}/{model}:generateContent?key={api_key}"
+    payload = {
+        "system_instruction": {"parts": [{"text": system_with_zip}]},
+        "contents": [
+            {
+                "parts": [
+                    {"inline_data": {"mime_type": media_type, "data": image_b64}},
+                    {"text": "Analyze this product image for waste sorting and return ONLY the JSON object."},
+                ]
+            }
+        ],
+        "generationConfig": {
+            "temperature": 0.2,
+            "maxOutputTokens": 900,
+            "responseMimeType": "application/json",
+        },
+    }
+
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+
+        candidates = data.get("candidates") or []
+        if not candidates:
+            return 502, {"error": {"message": "Gemini returned an empty response."}}
+
+        parts = candidates[0].get("content", {}).get("parts") or []
+        content = "".join(p.get("text", "") for p in parts).strip()
+        if not content:
+            return 502, {"error": {"message": "Gemini returned an empty response."}}
+
+        print(f"  [DEBUG] Gemini raw response ({model}): {content[:300]}")
+        parsed = _extract_json(content)
+        return 200, parsed
+
+    except urllib.error.HTTPError as e:
+        raw_err = e.read().decode("utf-8", errors="replace")
+        detail = raw_err
+        try:
+            err_json = json.loads(raw_err)
+            detail = err_json.get("error", {}).get("message") or raw_err
+        except Exception:
+            pass
+
+        if e.code in (401, 403):
+            return e.code, {"error": {"message": f"Invalid or unauthorized Gemini API key (GEMINI_API_KEY): {detail}"}}
+        if e.code == 429:
+            return 429, {"error": {"message": "Gemini rate limit exceeded. Please wait a moment and try again."}}
+        return e.code, {"error": {"message": f"Gemini API error ({e.code}): {detail}"}}
+
+    except urllib.error.URLError as e:
+        return 502, {"error": {"message": f"Could not reach Gemini API: {e.reason}"}}
+    except json.JSONDecodeError:
+        return 502, {"error": {"message": "Model returned invalid JSON. Please try scanning the image again."}}
+    except Exception as e:
+        return 500, {"error": {"message": f"Unexpected server error: {str(e)}"}}
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
         if self.path == "/classify":
@@ -196,7 +269,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         system_with_zip = build_system_prompt(zip_code)
 
         provider = os.environ.get("AI_PROVIDER", DEFAULT_PROVIDER).strip().lower() or DEFAULT_PROVIDER
-        if provider == "huggingface":
+        if provider == "gemini":
+            status, payload = classify_with_gemini(image_b64, media_type, system_with_zip)
+            self._send_json(status, payload)
+        elif provider == "huggingface":
             self._classify_huggingface(image_b64, media_type, system_with_zip)
         else:
             self._classify_ollama(image_b64, system_with_zip)
@@ -282,7 +358,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     provider = os.environ.get("AI_PROVIDER", DEFAULT_PROVIDER).strip().lower() or DEFAULT_PROVIDER
     print(f"EcoSort AI - local server running at http://localhost:{PORT}")
-    if provider == "huggingface":
+    if provider == "gemini":
+        gemini_model = os.environ.get("GEMINI_MODEL", DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
+        print(f"   Provider: Google Gemini ({gemini_model})")
+    elif provider == "huggingface":
         hf_model = os.environ.get("HF_MODEL", DEFAULT_HF_MODEL).strip() or DEFAULT_HF_MODEL
         print(f"   Provider: Hugging Face ({hf_model})")
     else:
